@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Tienda Urbana</title>
+  <meta name="description" content="Streetwear Shop - HTML, CSS y JS puro con carrito, filtro y PayPal"/>
+
+  <style>
+    :root{
+      --bg:#0d0d0f; --panel:#1a1a1d; --card:#141416;
+      --text:#ffffff; --muted:#b5b5b5; --accent:#00d4ff;
+      --ok:#0dd68a; --warn:#ff4e4e; --info:#3498ff; --border:#333;
+    }
+    *{box-sizing:border-box}
+    body{font-family:'Inter',system-ui;background:var(--bg);color:var(--text);margin:0;padding:20px}
+    header{background:var(--panel);padding:18px;border-radius:14px;margin-bottom:20px}
+    h1{margin:0 0 6px;color:var(--accent);font-weight:700;letter-spacing:1px}
+    p{margin:4px 0;color:var(--muted)}
+    select{background:var(--card);color:var(--text);padding:8px;border-radius:8px;border:1px solid var(--border)}
+    #productos{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:20px}
+    .producto{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;transition:.2s}
+    .producto:hover{transform:translateY(-3px);border-color:var(--accent)}
+    .producto img{width:100%;height:260px;object-fit:cover;border-radius:10px;background:#0f0f0f}
+    .button{background:var(--accent);border:none;color:#000;font-weight:600;padding:10px;border-radius:8px;margin-top:8px;cursor:pointer}
+    .carrito{background:var(--panel);padding:20px;border-radius:14px;margin-top:24px}
+    #lista-carrito li{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px}
+    .qty button{background:transparent;border:1px solid var(--border);color:var(--text);padding:4px 8px;border-radius:6px;cursor:pointer}
+    .remove{background:var(--warn);color:#fff;border:none;border-radius:6px;padding:6px 10px;cursor:pointer}
+    .vaciar{background:var(--warn);padding:10px;border:none;border-radius:8px;color:#fff;cursor:pointer}
+    .finalizar{background:var(--info);padding:10px;border:none;border-radius:8px;color:#fff;cursor:pointer}
+    #paypal-button-container{margin-top:10px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Urban Streetwear</h1>
+    <p>Estilo que habla por ti.</p>
+    <label>Filtrar categoría:</label>
+    <select id="categoria">
+      <option value="todos">Todos</option>
+      <option value="Hoodies">Hoodies</option>
+      <option value="Gorras">Gorras</option>
+      <option value="Busos">Busos</option>
+    </select>
+  </header>
+
+  <main>
+    <section id="productos"></section>
+
+    <section class="carrito">
+      <h2>🛒 Carrito (<span id="cantidad-carrito">0</span>)</h2>
+      <ul id="lista-carrito"></ul>
+
+      <div class="totales">
+        <p>Subtotal: <strong id="subtotal-text">$0</strong></p>
+        <p>Descuento: <strong id="descuento-text">$0</strong></p>
+        <p>Impuestos: <strong id="impuestos-text">$0</strong></p>
+        <p>Total: <strong id="total-text">$0</strong></p>
+      </div>
+
+      <button id="btn-vaciar" class="vaciar">🧼 Vaciar</button>
+      <button id="btn-finalizar" class="finalizar">Finalizar</button>
+
+      <div id="paypal-button-container" style="display:none;"></div>
+    </section>
+  </main>
+
+  <!-- PAYPAL SANDBOX -->
+  <script src="https://www.paypal.com/sdk/js?client-id=sb&currency=USD"></script>
+
+  <script>
+    const MONEDA='COP', LOCALE='es-CO';
+    const TAX_RATE=0.00, DESCUENTO=0.00;
+
+    const productos=[
+      {id:1, nombre:"Hoddie Back Street", precio:120000, categoria:"Hoodies", img:"https://images.asos-media.com/products/asos-design-oversized-hoodie-in-blue-with-street-back-print-and-text-front-print/204175316-1-grayblue?$n_960w$&wid=952&fit=constrain"},
+      {id:2, nombre:"Hoddie Retro Gray", precio:115000, categoria:"Hoodies", img:"https://michaelvincentstyles.com/cdn/shop/files/store-1731193117413-0902190502_2048x2048.png?v=1731193129"},
+      {id:3, nombre:"Gorra Classic White", precio:70000, categoria:"Gorras", img:"https://www.hurlintongco.com/wp-content/uploads/1-6-768x768.webp"},
+      {id:4, nombre:"Gorra NYC Flat", precio:75000, categoria:"Gorras", img:"https://img.hatshopping.com/9Fifty-Yankees-Flat-Brim-Cap-by-New-Era-white.53606_rf5.jpg"},
+      {id:5, nombre:"Buso Oversize Storm", precio:95000, categoria:"Busos", img:"https://http2.mlstatic.com/D_NQ_NP_2X_722914-MLA70756230300_072023-F.webp"},
+      {id:6, nombre:"Buso Oversize Skyline", precio:99000, categoria:"Busos", img:"https://andamishop.co/cdn/shop/files/skyline_1.jpg?v=1714151361&width=3840"}
+    ];
+
+    let carrito=new Map();
+    const money=new Intl.NumberFormat(LOCALE,{style:'currency',currency:MONEDA});
+
+    const el={
+      cont:document.getElementById('productos'),
+      select:document.getElementById('categoria'),
+      lista:document.getElementById('lista-carrito'),
+      subtotal:document.getElementById('subtotal-text'),
+      descuento:document.getElementById('descuento-text'),
+      impuestos:document.getElementById('impuestos-text'),
+      total:document.getElementById('total-text'),
+      cantidad:document.getElementById('cantidad-carrito'),
+      vaciar:document.getElementById('btn-vaciar'),
+      finalizar:document.getElementById('btn-finalizar'),
+      paypal:document.getElementById('paypal-button-container')
+    };
+
+    function renderProductos(list){
+      el.cont.innerHTML="";
+      list.forEach(p=>{
+        const card=document.createElement('article');
+        card.className='producto';
+        card.innerHTML=`
+          <img src="${p.img}" alt="${p.nombre}">
+          <h3>${p.nombre}</h3>
+          <p>${money.format(p.precio)}</p>
+          <button class="button" data-add="${p.id}">Agregar</button>`;
+        el.cont.appendChild(card);
+      });
+    }
+
+    function filtrar(){
+      const f=el.select.value;
+      const data=f==='todos'?productos:productos.filter(p=>p.categoria===f);
+      renderProductos(data);
+    }
+
+    function persist(){localStorage.setItem('carrito',JSON.stringify([...carrito.entries()]));}
+    function load(){const d=localStorage.getItem('carrito'); if(d) carrito=new Map(JSON.parse(d));}
+
+    function totales(){
+      const subtotal=[...carrito.values()].reduce((a,i)=>a+i.precio*i.cantidad,0);
+      const desc=Math.min(DESCUENTO,subtotal);
+      const base=subtotal-desc;
+      const impuestos=+(base*TAX_RATE).toFixed(2);
+      const total=+(base+impuestos).toFixed(2);
+      const cantidad=[...carrito.values()].reduce((a,i)=>a+i.cantidad,0);
+      return{subtotal,desc,impuestos,total,cantidad};
+    }
+
+    function pintarCarrito(){
+      el.lista.innerHTML="";
+      carrito.forEach(item=>{
+        const li=document.createElement('li');
+        li.innerHTML=`
+          <span>${item.nombre} — ${money.format(item.precio)}</span>
+          <div class="qty">
+            <button data-dec="${item.id}">−</button>
+            <span>${item.cantidad}</span>
+            <button data-inc="${item.id}">+</button>
+            <button class="remove" data-del="${item.id}">❌</button>
+          </div>`;
+        el.lista.appendChild(li);
+      });
+
+      const t=totales();
+      el.subtotal.textContent=money.format(t.subtotal);
+      el.descuento.textContent=money.format(t.desc);
+      el.impuestos.textContent=money.format(t.impuestos);
+      el.total.textContent=money.format(t.total);
+      el.cantidad.textContent=t.cantidad;
+
+      renderPayPal(t.total);
+    }
+
+    /* ===========================
+       PAYPAL SANDBOX CORREGIDO
+       =========================== */
+    let paypalTotalRenderizado = null;
+
+    function renderPayPal(total){
+      if(!window.paypal) return;
+
+      if(total <= 0){
+        paypalTotalRenderizado = null;
+        el.paypal.style.display = "none";
+        el.paypal.innerHTML = "";
+        return;
+      }
+
+      // Evita múltiples renders del mismo total
+      if(paypalTotalRenderizado === total && el.paypal.childElementCount > 0){
+        return;
+      }
+
+      paypalTotalRenderizado = total;
+      el.paypal.style.display = "block";
+      el.paypal.innerHTML = "";
+
+      paypal.Buttons({
+        style:{ layout:"vertical" },
+        createOrder:(data,actions)=>{
+          return actions.order.create({
+            purchase_units:[{
+              amount:{
+                value: total.toFixed(2),
+                currency_code: MONEDA
+              }
+            }]
+          });
+        },
+        onApprove:(data,actions)=>{
+          return actions.order.capture().then(det=>{
+            alert(`Pago aprobado por ${det?.payer?.name?.given_name || "cliente"}`);
+            carrito.clear();
+            persist();
+            pintarCarrito();
+          });
+        },
+        onError:(err)=>{
+          console.error(err);
+          alert("Error procesando el pago");
+        }
+      }).render("#paypal-button-container");
+    }
+
+    /* ===========================
+       EVENTOS
+       =========================== */
+    document.addEventListener('click',e=>{
+      if(e.target.dataset.add) add(+e.target.dataset.add);
+      if(e.target.dataset.inc) add(+e.target.dataset.inc);
+      if(e.target.dataset.dec) dec(+e.target.dataset.dec);
+      if(e.target.dataset.del) del(+e.target.dataset.del);
+    });
+
+    function add(id){
+      const p=productos.find(x=>x.id===id); if(!p)return;
+      const it=carrito.get(id); if(it) it.cantidad++; else carrito.set(id,{...p,cantidad:1});
+      persist(); pintarCarrito();
+    }
+
+    function dec(id){
+      const it=carrito.get(id); if(!it)return;
+      it.cantidad--; if(it.cantidad<=0) carrito.delete(id);
+      persist(); pintarCarrito();
+    }
+
+    function del(id){carrito.delete(id); persist(); pintarCarrito();}
+
+    el.select.addEventListener('change',filtrar);
+    el.vaciar.addEventListener('click',()=>{carrito.clear();persist();pintarCarrito();});
+    el.finalizar.addEventListener('click',()=>{alert('Compra simulada');carrito.clear();persist();pintarCarrito();});
+
+    load();
+    renderProductos(productos);
+    pintarCarrito();
+  </script>
+</body>
+</html>
